@@ -18,9 +18,9 @@ permissions:
 
 # The upstream versions a release is built from.
 env:
-  FIGCRAFT_REF: ${{ inputs.figcraft_ref || 'v0.20.0' }}
+  FIGCRAFT_REF: ${{ inputs.figcraft_ref || 'v0.21.0' }}
   # craft-fonts-ref in FigCraft's own release.yml at FIGCRAFT_REF
-  CRAFT_FONTS_REF: 37827adc41fd165f9a9234ac40f94dbad353aa69
+  CRAFT_FONTS_REF: 24784f1552471dad877558495d2f3acfc50430c5
   SOLIDCRAFT_REF: ${{ inputs.solidcraft_ref || 'v0.66.0' }}
   TYPST_VERSION: 0.15.1
 

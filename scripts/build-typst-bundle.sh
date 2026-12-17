@@ -18,7 +18,7 @@ if [[ "$("$typst_bin" --version)" != "typst 0.15.1 "* ]]; then
   exit 1
 fi
 
-version="${3:-0.20.0}"
+version="${3:-0.21.0}"
 name="figcraft-${version}-typst-linux-x86_64"
 stage="$out/$name"
 cache="$out/.typst-cache"
