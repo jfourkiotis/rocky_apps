@@ -13,7 +13,7 @@ if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
   echo "the portable bundle is for Linux x86_64" >&2
   exit 1
 fi
-if ! "$typst_bin" --version | grep -q '^typst 0\.15\.1 '; then
+if [[ "$("$typst_bin" --version)" != "typst 0.15.1 "* ]]; then
   echo "Typst 0.15.1 is required (official x86_64 musl build)" >&2
   exit 1
 fi

@@ -5,22 +5,38 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: Stable tag or commit in storytold/figcraft
-        required: true
-        default: v0.20.0
       release_tag:
-        description: Tag to create in this distribution repository
+        description: Tag to create in this repository, e.g. v2026.12.17
         required: true
-        default: v0.20.0
+      figcraft_ref:
+        description: Tag or commit in storytold/figcraft (empty = the pinned one)
+      solidcraft_ref:
+        description: Tag or commit in tangency-labs/solidcraft (empty = the pinned one)
 
 permissions:
-  contents: write
+  contents: read
+
+# The upstream versions a release is built from.
+env:
+  FIGCRAFT_REF: ${{ inputs.figcraft_ref || 'v0.20.0' }}
+  # craft-fonts-ref in FigCraft's own release.yml at FIGCRAFT_REF
+  CRAFT_FONTS_REF: 37827adc41fd165f9a9234ac40f94dbad353aa69
+  SOLIDCRAFT_REF: ${{ inputs.solidcraft_ref || 'v0.66.0' }}
+  TYPST_VERSION: 0.15.1
 
 jobs:
-  build:
+  app:
+    name: ${{ matrix.app }}
     runs-on: ubuntu-24.04
     container: rockylinux:9
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: figcraft, repository: storytold/figcraft, rust: stable }
+          # The toolchain SolidCraft's own release workflow pins
+          - { app: solidcraft, repository: tangency-labs/solidcraft, rust: 1.99.1 }
     env:
       PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     steps:
@@ -28,82 +44,104 @@ jobs:
         run: |
           dnf -y install dnf-plugins-core
           dnf config-manager --set-enabled crb
-          dnf -y install bash git tar gzip xz make gcc gcc-c++ clang cmake pkgconf-pkg-config \
-            alsa-lib-devel fontconfig-devel freetype-devel libX11-devel libXcursor-devel \
+          dnf -y install bash git tar gzip xz findutils make gcc gcc-c++ clang cmake pkgconf-pkg-config \
+            alsa-lib-devel dbus-devel fontconfig-devel freetype-devel libX11-devel libXcursor-devel \
             libXi-devel libXrandr-devel libxkbcommon-devel libxkbcommon-x11-devel \
             wayland-devel mesa-libEGL-devel mesa-libGL-devel libdrm-devel libudev-devel
           dnf clean all
       - uses: actions/checkout@v4
         with:
           path: distribution
-      - name: Resolve FigCraft source ref
-        id: source
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.app == 'figcraft' && env.FIGCRAFT_REF || env.SOLIDCRAFT_REF }}
+          path: source
+      - uses: actions/checkout@v4
+        if: matrix.app == 'figcraft'
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: source/craft-fonts
+      - name: Install Rust
         shell: /usr/bin/bash {0}
         run: |
-          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
-            ref="${{ inputs.source_ref }}"
-          else
-            ref="${GITHUB_REF_NAME#v}"
-            ref="v$ref"
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain ${{ matrix.rust }}
+      - name: Build on Rocky 9
+        shell: /usr/bin/bash {0}
+        run: /usr/bin/bash distribution/scripts/build-app-rocky9.sh ${{ matrix.app }} "$GITHUB_WORKSPACE/source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}
+          path: distribution/dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  typst:
+    name: Typst bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: distribution
       - uses: actions/checkout@v4
         with:
           repository: storytold/figcraft
-          ref: ${{ steps.source.outputs.ref }}
-          path: figcraft-source
-      - uses: actions/checkout@v4
-        with:
-          repository: storytold/craft-fonts
-          ref: 37827adc41fd165f9a9234ac40f94dbad353aa69
-          path: figcraft-source/craft-fonts
-      - name: Read FigCraft version
-        id: version
-        shell: /usr/bin/bash {0}
+          ref: ${{ env.FIGCRAFT_REF }}
+          path: figcraft
+          sparse-checkout: Cargo.toml
+          sparse-checkout-cone-mode: false
+      - name: Download the official Typst musl CLI and its license
         run: |
-          version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' figcraft-source/Cargo.toml | head -1)"
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Install Rust stable
-        shell: /usr/bin/bash {0}
-        run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-          "$HOME/.cargo/bin/rustup" toolchain install stable --profile minimal
-      - name: Build FigCraft on Rocky 9
-        shell: /usr/bin/bash {0}
-        run: /usr/bin/bash distribution/scripts/build-figcraft-rocky9.sh "$GITHUB_WORKSPACE/figcraft-source"
-      - name: Download official Typst musl CLI
-        shell: /usr/bin/bash {0}
-        run: |
-          mkdir -p "$RUNNER_TEMP/typst"
+          mkdir -p "$RUNNER_TEMP/typst" "$RUNNER_TEMP/typst-licenses"
           curl --proto '=https' --tlsv1.2 -fsSL \
-            https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz \
+            "https://github.com/typst/typst/releases/download/v$TYPST_VERSION/typst-x86_64-unknown-linux-musl.tar.xz" \
             -o "$RUNNER_TEMP/typst/typst.tar.xz"
           tar -xJf "$RUNNER_TEMP/typst/typst.tar.xz" -C "$RUNNER_TEMP/typst"
-      - name: Fetch Typst licenses
-        shell: /usr/bin/bash {0}
-        run: |
-          mkdir -p "$RUNNER_TEMP/typst-licenses"
           curl --proto '=https' --tlsv1.2 -fsSL \
-            https://raw.githubusercontent.com/typst/typst/v0.15.1/LICENSE \
+            "https://raw.githubusercontent.com/typst/typst/v$TYPST_VERSION/LICENSE" \
             -o "$RUNNER_TEMP/typst-licenses/LICENSE"
       - name: Bundle Typst and modules
-        shell: /usr/bin/bash {0}
         run: |
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' figcraft/Cargo.toml)"
+          test -n "$version"
           export TYPST_LICENSE_DIR="$RUNNER_TEMP/typst-licenses"
-          /usr/bin/bash distribution/scripts/build-typst-bundle.sh \
+          distribution/scripts/build-typst-bundle.sh \
             "$RUNNER_TEMP/typst/typst-x86_64-unknown-linux-musl/typst" \
-            "$GITHUB_WORKSPACE/distribution/dist" \
-            "${{ steps.version.outputs.version }}"
+            "$GITHUB_WORKSPACE/distribution/dist" "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typst
+          path: distribution/dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [app, typst]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Checksums
-        shell: bash
-        working-directory: distribution/dist
-        run: sha256sum *.tar.gz > SHA256SUMS.txt
+        working-directory: dist
+        run: sha256sum *.tar.gz | tee SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
-          name: FigCraft Rocky 9 ${{ inputs.release_tag || github.ref_name }}
-          generate_release_notes: true
+          target_commitish: ${{ github.sha }}
+          name: Rocky 9 apps ${{ inputs.release_tag || github.ref_name }}
+          body: |
+            Built on Rocky Linux 9 (x86_64) from:
+            - FigCraft `${{ env.FIGCRAFT_REF }}` (storytold/figcraft)
+            - SolidCraft `${{ env.SOLIDCRAFT_REF }}` (tangency-labs/solidcraft)
+
+            Plus the Typst ${{ env.TYPST_VERSION }} musl CLI with an offline package cache.
           files: |
-            distribution/dist/*.tar.gz
-            distribution/dist/SHA256SUMS.txt
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt

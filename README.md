@@ -1,23 +1,36 @@
-# FigCraft Rocky 9 builds
+# Rocky 9 apps
 
-This repository builds [FigCraft](https://github.com/storytold/figcraft), the native Rust design and prototyping app, on Rocky Linux 9. The build host pins the runtime floor to Rocky 9's glibc 2.34; upstream Linux releases are built on Ubuntu 22.04 and require glibc 2.35.
+This repository builds open-source Rust desktop apps on Rocky Linux 9 x86-64 and publishes them as GitHub Releases. Building there pins the runtime floor to Rocky 9's glibc 2.34; the upstream Linux releases are built on Ubuntu 22.04 and require glibc 2.35.
 
-The MIT license in this repository covers its release workflow, packaging scripts, and Typst showcase. It does not replace FigCraft's upstream licenses or the separate licenses of bundled Typst packages.
+| App | Upstream |
+| --- | --- |
+| FigCraft, interface design and prototyping | [storytold/figcraft](https://github.com/storytold/figcraft) |
+| SolidCraft, parametric 3D CAD | [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) |
 
-Each GitHub Release contains:
+Each release contains:
 
-- `figcraft-<version>-linux-x86_64.tar.gz`: FigCraft and its command-line tools, packaged by the upstream Linux packager from a Rocky 9 build.
-- `figcraft-<version>-typst-linux-x86_64.tar.gz`: the official Typst x86-64 musl CLI, a pinned package cache, and the Typst showcase document.
-- SHA-256 checksums for both archives.
+- `figcraft-<version>-linux-x86_64.tar.gz`: FigCraft and its command-line tools.
+- `solidcraft-<version>-linux-x86_64.tar.gz`: SolidCraft and its command-line launcher.
+- `solidcraft-cli-<version>-linux-x86_64.tar.gz`: the standalone SolidCraft CLI, for headless use.
+- `figcraft-<version>-typst-linux-x86_64.tar.gz`: the official Typst x86-64 musl CLI, a pinned package cache, and the Typst showcase documents.
+- `SHA256SUMS.txt`: checksums for all archives.
 
-The app is built from the upstream `storytold/figcraft` source at a stable tag. Set the `source_ref` workflow input to choose another stable tag. A `v*` tag in this repository builds that upstream tag by default (the leading `v` is removed).
+The app archives are made by each project's own Linux packager and unpack to a `bin/` and `share/` tree.
 
-## Release locally
+## Making a release
 
-The FigCraft build must run on Rocky Linux 9 x86-64 with Rust stable and the GUI development libraries installed. Check out `storytold/craft-fonts` at the upstream release workflow's pinned revision into `/path/to/figcraft-source/craft-fonts`, then run `scripts/build-figcraft-rocky9.sh /path/to/figcraft-source`. To assemble the Typst bundle, run `scripts/build-typst-bundle.sh /path/to/typst /path/to/output [FIGCRAFT_VERSION]` on Linux x86-64; the compiler needs network access once to populate the package cache.
+The upstream versions are pinned in the `env` block of `.github/workflows/release.yml`. Push a `v*` tag to build and release them, or run the workflow by hand to choose the release tag and override the upstream refs. Release tags belong to this repository and are independent of the app versions.
 
-The Typst showcase pins its package versions in `docs/showcase.typ`. Packages remain third-party software under their respective licenses.
+## Building locally
 
-## Upstream
+On Rocky Linux 9 x86-64, install the packages listed in the workflow and the Rust toolchain given there for the app, then run:
 
-FigCraft source and project documentation: [storytold/figcraft](https://github.com/storytold/figcraft). This distribution project does not claim ownership of FigCraft.
+    scripts/build-app-rocky9.sh figcraft|solidcraft /path/to/source
+
+FigCraft also needs `storytold/craft-fonts`, at the revision pinned in the workflow, checked out into `craft-fonts` inside its source.
+
+To assemble the Typst bundle, run `scripts/build-typst-bundle.sh /path/to/typst /path/to/output [FIGCRAFT_VERSION]` on Linux x86-64; the compiler needs network access once to populate the package cache.
+
+## Licenses
+
+The MIT license in this repository covers its release workflow, packaging scripts, and Typst showcase. It does not replace the upstream licenses of FigCraft or SolidCraft, or the separate licenses of bundled Typst packages. This project does not claim ownership of any of them.
